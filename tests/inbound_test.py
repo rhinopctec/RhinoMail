@@ -58,6 +58,16 @@ def retry():
     assert status == 200
 
 
+def forwarded(count):
+    """The Worker has sent this many copies in total to each target."""
+    time.sleep(2)
+    log = subprocess.run(["docker", "logs", "worker"], check=True, capture_output=True, text=True)
+    lines = (log.stdout + log.stderr).splitlines()
+    for target in ("copy@example.net", "second@example.net"):
+        found = sum(f"forwarded {email} {target}" in line and "not forwarded" not in line for line in lines)
+        assert found == count, f"{found} copies to {target}, expected {count}"
+
+
 print("The receiver answers, but takes no mail without the secret")
 assert call(RECEIVER)[0] == 200
 assert call(RECEIVER, b"x", {"X-Envelope-From": SENDER, "X-Envelope-To": email})[0] == 401
@@ -71,6 +81,8 @@ assert mail, "not in the inbox"
 print(mail)
 assert "Hello Zoë\r\n.a line that starts with a dot\r\n" in mail
 assert f"{SENDER_HOST} [{SENDER_IP}]" in mail.split("by cloudflare-email.net")[0], "the mail server did not see the sender's address"
+
+forwarded(1)
 
 print("Mail is not lost if Cloudflare changes the line that names the sender's server")
 token = uuid.uuid4().hex
@@ -88,6 +100,11 @@ print("Unknown mailboxes and other domains are refused")
 for to in ("nobody-here@" + email.split("@")[1], "someone@example.net"):
     status, text = send(uuid.uuid4().hex, to)
     assert "reject" in text.lower(), text
+
+print("Refused spam is not forwarded")
+status, text = send(uuid.uuid4().hex, extra=b"XJS*C4JDBQADN1.NSBN3*2IDNEN*GTUBE-STANDARD-ANTI-UBE-TEST-EMAIL*C.34X\r\n")
+assert "reject" in text.lower(), text
+forwarded(3)
 
 print("Mail is kept while the server is offline, and delivered once afterwards")
 for container in ("rhinomail-inbound", "rhinomail"):
@@ -110,5 +127,7 @@ for container in ("rhinomail-inbound", "rhinomail"):
     retry()
     time.sleep(3)
     assert find(token)  # find() fails if there are two
+
+forwarded(5)  # once each, not again when it was delivered later
 
 print("ALL PASSED")

@@ -23,7 +23,7 @@ jobs:
              settings: 'MAIL_HOST=mail.example.test MAIL_ADMIN=admin@example.test WEBMAIL_PORT=none MAIL_BRAND="Ralph Castillo''s Email Service" MAIL_LOGO=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/branding/ralph-castillo.png'}
           - {case: upgrade, domain: rhinopctec.pro}
           - {case: with relay, domain: rhinopctec.pro, settings: "MAIL_RELAY=relay.example.test:587 RELAY_USER='a$b' RELAY_PASSWORD=secret"}
-          - {case: through Cloudflare, domain: rhinopctec.pro, settings: MAIL_INBOUND=rhinomail-inbound.rhinopctec.pro}
+          - {case: through Cloudflare, domain: rhinopctec.pro, settings: 'MAIL_INBOUND=rhinomail-inbound.rhinopctec.pro MAIL_FORWARD="admin@rhinopctec.pro=copy@example.net admin@rhinopctec.pro=second@example.net"'}
     env:
       DIR: /root/docker/rhinomail
     steps:
@@ -124,6 +124,12 @@ jobs:
       - name: Cloudflare route log
         if: always() && matrix.case == 'through Cloudflare'
         run: docker logs --tail 80 worker || true; sudo docker logs --tail 40 rhinomail-inbound; sudo docker exec rhinomail postconf -P '2525/inet/*'
+      - name: Wrong forwarding settings are refused
+        if: matrix.case == 'through Cloudflare'
+        run: |
+          for bad in admin@${{ matrix.domain }} someone@example.net=copy@example.net "admin@${{ matrix.domain }}=ralph@${{ matrix.domain }}" 'a@b.c="x"@d.e'; do
+            if sudo MAIL_FORWARD="$bad" bash install.sh; then exit 1; fi
+          done
       - name: Relay settings reach the mail server
         if: matrix.case == 'with relay'
         run: |

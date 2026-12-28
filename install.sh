@@ -20,6 +20,8 @@
 #   MAIL_INBOUND     receive mail through Cloudflare instead of an open port 25: the tunnel hostname that points to
 #                    port 8896 of this server, e.g. rhinomail-inbound.rhinopctec.pro ("none" turns it off). See README.
 #   INBOUND_PORT     another port for that (default: 8896)
+#   MAIL_FORWARD     also send a copy of incoming mail elsewhere, e.g. "info@example.com=someone@gmail.com", separated by
+#                    spaces ("none" turns it off). Needs MAIL_INBOUND, and each target confirmed in Cloudflare. See README.
 #   CF_WORKERS_TOKEN Cloudflare token with "Edit Cloudflare Workers" permission: installs the Worker (not stored)
 #   CF_ACCOUNT_ID    only needed when that token can use more than one Cloudflare account
 #   MAIL_DIR         install folder (default: ~/docker/rhinomail)
@@ -736,7 +738,7 @@ PYTHON
   "preview_urls": false,
   "observability": { "enabled": true },
   "triggers": { "crons": ["*/5 * * * *"] },
-  "vars": { "ENDPOINT": "https://$inbound/" },
+  "vars": { "ENDPOINT": "https://$inbound/", "FORWARD": "$forward" },
   "kv_namespaces": [{ "binding": "HELD" }]
 }
 JSON
@@ -751,9 +753,17 @@ export default {
     const envelope = { from: message.from, to: message.to };
     const { result, reason } = await deliver(env, envelope, body);
     console.log(result, envelope.to, reason);
-    if (result === "delivered") return;
     if (result === "refused") return message.setReject(reason);
-    await keep(env, "held", envelope, body);
+    if (result !== "delivered") await keep(env, "held", envelope, body);
+    // The server has the message or will get it later, so a failed copy must not bounce or repeat it.
+    for (const target of targets(env, envelope.to)) {
+      try {
+        await message.forward(target);
+        console.log("forwarded", envelope.to, target);
+      } catch (error) {
+        console.error("not forwarded", envelope.to, target, String(error));
+      }
+    }
   },
 
   async scheduled(event, env) {
@@ -771,6 +781,12 @@ export default {
     }
   },
 };
+
+// FORWARD looks like "address=target address=target"
+function targets(env, address) {
+  const pairs = (env.FORWARD || "").split(" ").map((pair) => pair.split("="));
+  return pairs.filter(([from]) => from === address.toLowerCase()).map(([, target]) => target);
+}
 
 function keep(env, kind, envelope, body) {
   return env.HELD.put(`${kind}:${Date.now()}:${crypto.randomUUID()}`, body, {
@@ -891,7 +907,7 @@ DNS
 }
 
 main() {
-  local dir host email domain tls relay relay_user webmail_port inbound inbound_port worker brand logo users user passwords="" label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
+  local dir host email domain tls relay relay_user webmail_port inbound inbound_port worker forward pair brand logo users user passwords="" label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
   umask 022
   check_docker
   dir=$HOME/docker/rhinomail
@@ -960,6 +976,17 @@ main() {
       worker=${worker%-}
     fi
   fi
+  forward=${MAIL_FORWARD:-$(saved forward)}
+  forward=${forward,,}
+  forward=${forward//[[:space:]]/ }
+  [ "$forward" != none ] || forward=""
+  for pair in $forward; do
+    [[ $pair =~ ^[a-z0-9._-]+@$label(\.$label)+=[a-z0-9._+-]+@$label(\.$label)+$ ]] ||
+      die "MAIL_FORWARD: '$pair' must look like info@$domain=someone@gmail.com."
+    [[ ${pair%%=*} = *@"$domain" && $pair != *@"$domain" ]] ||
+      die "MAIL_FORWARD: '$pair' must go from an address at $domain to one somewhere else."
+  done
+  [ -z "$forward" ] || [ -n "$inbound" ] || die "MAIL_FORWARD works only together with MAIL_INBOUND."
   brand=${MAIL_BRAND:-$(saved brand)}
   brand=${brand:-RhinoMail}
   [[ ${#brand} -le 60 && $brand != *[[:cntrl:]\\\<\>]* ]] || die "MAIL_BRAND can have up to 60 characters, without < > or \\."
@@ -987,7 +1014,7 @@ main() {
   write_dns_records
   printf '%s\n' "host=$host" "email=$email" "tls=$tls" "relay=$relay" "relay_user=$relay_user" \
     "webmail_port=$remember_port" "users_added=yes" "inbound=$inbound" "inbound_port=$inbound_port" "worker=$worker" \
-    "brand=$brand" > settings
+    "brand=$brand" "forward=$forward" > settings
   [ -z "${CF_WORKERS_TOKEN:-}" ] || deploy_worker
 
   say "$brand is running"
@@ -1015,6 +1042,11 @@ Receiving through Cloudflare, if not done yet:
   2. Worker: $([ -n "${CF_WORKERS_TOKEN:-}" ] && echo "installed just now." || echo "run this installer again with CF_WORKERS_TOKEN set.")
   3. Cloudflare dashboard: Email Routing, turn it on for $domain, then set the catch-all rule to "Send to a Worker": $worker.
 NEXT
+    if [ -n "$forward" ]; then
+      printf '\nCopies of incoming mail (each target must be confirmed under Email Routing, Destination addresses):\n'
+      for pair in $forward; do echo "  ${pair%%=*} -> ${pair#*=}"; done
+      [ -n "${CF_WORKERS_TOKEN:-}" ] || echo "  A change here only works after you run this installer again with CF_WORKERS_TOKEN set."
+    fi
   fi
 }
 

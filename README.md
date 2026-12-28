@@ -70,6 +70,18 @@ Mail to an address that does not exist is refused, as usual. To see what happene
 `docker logs rhinomail-inbound`, or open the Worker's logs in Cloudflare. If that log says it `cannot read the
 sender's address`, mail is still delivered, but without spam filtering; please report it. Sending still needs a relay service (below).
 
+### Send a copy to Gmail
+
+Mail can stay in the mailbox and also go to another address:
+
+1. In Cloudflare open **Email Routing > Destination addresses**, add the target address, and click the link in the message
+   that Cloudflare sends there. Without this, nothing is forwarded.
+2. Run the installer with `MAIL_FORWARD="info@example.com=someone@gmail.com"` and `CF_WORKERS_TOKEN=...`. Separate several
+   pairs with spaces; the same address can go to more than one target. `MAIL_FORWARD=none` turns it off.
+
+Copies are sent by Cloudflare, so they do not count towards a relay service's limit. Mail that the server refuses, such as
+obvious spam, is not forwarded.
+
 ## Before using it on the internet
 
 This is for a server that other mail servers reach directly. With the Cloudflare route above, skip steps 1 to 4 here.
