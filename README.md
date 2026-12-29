@@ -51,7 +51,7 @@ logo must be a square PNG of up to 256 pixels; a file on the server works too. B
 
 A tunnel cannot carry normal mail delivery (port 25). Instead, Cloudflare Email Routing receives your mail, and a small
 Worker passes each message through the tunnel to RhinoMail. If your server is offline, the Worker keeps the mail in your
-Cloudflare account and tries again every five minutes, for up to 14 days.
+Cloudflare account and tries again every 15 minutes, for up to 14 days.
 
 1. **Tunnel:** add a public hostname, for example `rhinomail-inbound.rhinopctec.pro`, type `HTTP`, URL
    `<server-ip>:8896`. Do not put an Access application on it: the Worker signs in with its own secret.

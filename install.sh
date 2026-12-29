@@ -737,14 +737,14 @@ PYTHON
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true },
-  "triggers": { "crons": ["*/5 * * * *"] },
+  "triggers": { "crons": ["*/15 * * * *"] },
   "vars": { "ENDPOINT": "https://$inbound/", "FORWARD": "$forward" },
   "kv_namespaces": [{ "binding": "HELD" }]
 }
 JSON
   cat > data/inbound/worker/worker.js <<'WORKER'
 // RhinoMail: hands incoming mail to the server at home through its Cloudflare tunnel.
-// If the server can't take a message right now, it is kept here and tried again every five minutes for 14 days.
+// If the server can't take a message right now, it is kept here and tried again every 15 minutes for 14 days.
 const DAYS_KEPT = 14;
 
 export default {

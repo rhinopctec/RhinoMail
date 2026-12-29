@@ -191,7 +191,7 @@ accounts:
 | `cannot read the sender's address` in the receiver's log | Mail still arrives, but without spam filtering. |
 
 To follow a message, look at the Worker's logs in Cloudflare, then at `docker logs rhinomail-inbound`. If the server is
-offline, the Worker keeps mail and tries again every five minutes for up to 14 days.
+offline, the Worker keeps mail and tries again every 15 minutes for up to 14 days.
 
 ### Sending
 

@@ -53,7 +53,7 @@ def docker(*args):
 
 
 def retry():
-    status, text = call(f"{WORKER}/__scheduled?cron=*/5+*+*+*+*")
+    status, text = call(f"{WORKER}/__scheduled?cron=*/15+*+*+*+*")
     print("  retry:", status, text)
     assert status == 200
 
